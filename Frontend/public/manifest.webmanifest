@@ -1,0 +1,18 @@
+{
+  "name": "Zestoo — Order & Express Super App",
+  "short_name": "Zestoo",
+  "description": "Voice-First Food, 10-Min Grocery, Rides & Express Delivery App",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0F172A",
+  "theme_color": "#E11D48",
+  "icons": [
+    {
+      "src": "/images/app-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

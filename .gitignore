@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+Backend/node_modules/
+Frontend/node_modules/
+
+# Environment variables & secrets (keep .env.example)
+.env
+.env.local
+.env.*.local
+Backend/.env
+Frontend/.env
+
+# Build outputs & TypeScript cache
+dist/
+Frontend/dist/
+build/
+*.tsbuildinfo
+Frontend/tsconfig.tsbuildinfo
+
+# Local runtime database snapshot
+Backend/data/db.json
+
+# Python / Whisper cache
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
