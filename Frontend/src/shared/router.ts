@@ -16,6 +16,8 @@ function getInitialRoute(): RouteState {
     pathname = '/restaurant';
   } else if (pathname === '/' && (roleParam === 'delivery' || roleParam === 'captain')) {
     pathname = '/delivery';
+  } else if (pathname === '/' && roleParam === 'admin') {
+    pathname = '/admin';
   }
   return {
     pathname: pathname.replace(/\/+$/, '') || '/',

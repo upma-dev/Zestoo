@@ -1,4 +1,4 @@
-export type AppRole = 'user' | 'restaurant' | 'delivery';
+export type AppRole = 'user' | 'restaurant' | 'delivery' | 'admin';
 
 export interface AuthAccount {
   id: string;
@@ -217,4 +217,187 @@ export interface ParsedVoiceOrder {
   storeNames?: string[];
   spokenSummary: string;
   destinationHint?: string;
+}
+
+export interface PlatformSettings {
+  commissionPercent: number;
+  deliveryFee: number;
+  freeDeliveryMinAmount: number;
+  riderPayPercent: number;
+  riderMinPay: number;
+  taxPercent: number;
+  autoAssignCaptain: boolean;
+  maintenanceMode: boolean;
+  promoTag?: string;
+  heroHeadline?: string;
+}
+
+export interface ZoneCoordinate {
+  latitude: number;
+  longitude: number;
+}
+
+export interface AdminZone {
+  id: string;
+  name: string;
+  city: string;
+  country?: string;
+  unit?: string;
+  radiusKm: number;
+  extraFee: number;
+  isActive: boolean;
+  coordinates?: ZoneCoordinate[];
+}
+
+export interface AdminCategory {
+  id: string;
+  slug: 'food' | 'grocery';
+  name: string;
+  foodTypeScope?: 'Both' | 'Veg' | 'Non-Veg';
+  isActive: boolean;
+}
+
+export interface AdminStoreSummary {
+  id: string;
+  name: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  phone?: string;
+  primaryContactNumber?: string;
+  cuisine: string;
+  address: string;
+  area?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  landmark?: string;
+  latitude?: number;
+  longitude?: number;
+  zoneId?: string;
+  pureVegRestaurant?: boolean;
+  pricingAttributes?: string[];
+  openingTime?: string;
+  closingTime?: string;
+  openDays?: string[];
+  profileImage?: string;
+  panNumber?: string;
+  nameOnPan?: string;
+  gstRegistered?: boolean;
+  gstNumber?: string;
+  gstLegalName?: string;
+  gstAddress?: string;
+  fssaiNumber?: string;
+  fssaiExpiry?: string;
+  accountNumber?: string;
+  ifscCode?: string;
+  accountType?: string;
+  accountHolderName?: string;
+  rating: number;
+  eta: string;
+  isOnline: boolean;
+  codEnabled: boolean;
+  ordersCount: number;
+  grossSales: number;
+  commissionEarned: number;
+  netPayout: number;
+}
+
+export interface AdminCaptainSummary {
+  name: string;
+  phone: string;
+  vehicle: string;
+  activeTrips: number;
+  deliveredTrips: number;
+  totalEarnings: number;
+  codCollected: number;
+}
+
+export interface AdminLedgerRow {
+  id: string;
+  createdAt: string;
+  customerName: string;
+  storeName: string;
+  itemsLabel: string;
+  paymentMethod: string;
+  orderedVia: 'voice' | 'manual';
+  stage: OrderStage;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  commission: number;
+  riderPayout: number;
+  restaurantPayout: number;
+  netMargin: number;
+}
+
+export interface AdminDashboardData {
+  range: 'today' | '7d' | 'all';
+  updatedAt: string;
+  settings: PlatformSettings;
+  kpis: {
+    totalOrders: number;
+    deliveredOrders: number;
+    activeOrders: number;
+    cancelledOrders: number;
+    grossGmv: number;
+    foodSubtotal: number;
+    deliveredRevenue: number;
+    platformCommission: number;
+    deliveryFeeCollected: number;
+    riderPayouts: number;
+    restaurantNetPayable: number;
+    netPlatformEarnings: number;
+    avgOrderValue: number;
+    voiceOrdersCount: number;
+    manualOrdersCount: number;
+    todayOrders: number;
+    todayGmv: number;
+    todayCommission: number;
+    todayNet: number;
+    userWalletBalance: number;
+    deliveryPocketBalance: number;
+    deliveryCashInHand: number;
+    deliveryOnline: boolean;
+  };
+  counts: {
+    restaurants: number;
+    onlineRestaurants: number;
+    menuItems: number;
+    availableMenuItems: number;
+    captains: number;
+    customers: number;
+    pendingWithdrawals: number;
+    totalWithdrawals: number;
+    unreadNotifications: number;
+  };
+  pipeline: {
+    pending: number;
+    preparing: number;
+    ready: number;
+    onTheWay: number;
+    delivered: number;
+    cancelled: number;
+  };
+  paymentBreakdown: {
+    wallet: { count: number; amount: number };
+    upi: { count: number; amount: number };
+    cod: { count: number; amount: number };
+  };
+  dailySeries: {
+    label: string;
+    date: string;
+    orders: number;
+    gmv: number;
+    earning: number;
+  }[];
+  stores: AdminStoreSummary[];
+  captains: AdminCaptainSummary[];
+  zones: AdminZone[];
+  categories: AdminCategory[];
+  ledger: AdminLedgerRow[];
+  withdrawals: RestaurantWithdrawal[];
+  deliverySettings: DeliverySettings;
+  deliveryTransactions: DeliveryTransaction[];
+  walletTransactions: WalletTransaction[];
+  accounts: AuthAccount[];
 }

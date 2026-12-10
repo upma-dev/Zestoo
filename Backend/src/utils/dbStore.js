@@ -45,7 +45,108 @@ export const SEEDED_ACCOUNTS = [
     otpRequired: false,
     createdAt: new Date().toISOString(),
   },
+  {
+    id: 'adm-demo-1',
+    role: 'admin',
+    name: 'Vikramaditya Rao',
+    phone: '9800000000',
+    email: 'admin@gmail.com',
+    city: 'Noida • HQ Command',
+    passwordHash: hashPassword('admin123'),
+    otpRequired: false,
+    createdAt: new Date().toISOString(),
+  },
 ];
+
+const DEFAULT_PLATFORM_SETTINGS = {
+  commissionPercent: 10,
+  deliveryFee: ENV.DELIVERY_FEE,
+  freeDeliveryMinAmount: ENV.FREE_DELIVERY_MIN_AMOUNT,
+  riderPayPercent: 12,
+  riderMinPay: 35,
+  taxPercent: 5,
+  autoAssignCaptain: true,
+  maintenanceMode: false,
+  promoTag: 'FLAT 50% OFF • Free Delivery ₹199+',
+  heroHeadline: 'Fresh food in 20 mins — tap or speak!',
+};
+
+const DEFAULT_ZONES = [
+  {
+    id: 'zn-sec62',
+    name: 'Noida Sector 62 & 63 Hub',
+    city: 'Noida',
+    country: 'India',
+    unit: 'kilometer',
+    radiusKm: 6,
+    extraFee: 0,
+    isActive: true,
+    coordinates: [
+      { latitude: 28.636, longitude: 77.352 },
+      { latitude: 28.636, longitude: 77.382 },
+      { latitude: 28.614, longitude: 77.382 },
+      { latitude: 28.614, longitude: 77.352 },
+    ],
+  },
+  {
+    id: 'zn-indirapuram',
+    name: 'Indirapuram Food Plaza',
+    city: 'Ghaziabad',
+    country: 'India',
+    unit: 'kilometer',
+    radiusKm: 5,
+    extraFee: 10,
+    isActive: true,
+    coordinates: [
+      { latitude: 28.656, longitude: 77.355 },
+      { latitude: 28.656, longitude: 77.384 },
+      { latitude: 28.638, longitude: 77.384 },
+      { latitude: 28.638, longitude: 77.355 },
+    ],
+  },
+  {
+    id: 'zn-sec18',
+    name: 'Sector 18 & 29 Market',
+    city: 'Noida',
+    country: 'India',
+    unit: 'kilometer',
+    radiusKm: 5,
+    extraFee: 0,
+    isActive: true,
+    coordinates: [
+      { latitude: 28.582, longitude: 77.314 },
+      { latitude: 28.582, longitude: 77.342 },
+      { latitude: 28.562, longitude: 77.342 },
+      { latitude: 28.562, longitude: 77.314 },
+    ],
+  },
+];
+
+const DEFAULT_CATEGORIES = [
+  { id: 'cat-food', slug: 'food', name: 'Meals & Dishes', isActive: true },
+  { id: 'cat-grocery', slug: 'grocery', name: 'Fresh & Drinks', isActive: true },
+];
+
+function ensureSeededAccounts(accounts) {
+  const list = Array.isArray(accounts) && accounts.length > 0 ? [...accounts] : [...SEEDED_ACCOUNTS];
+  for (const seeded of SEEDED_ACCOUNTS) {
+    const existingIdx = list.findIndex(
+      (a) => a.id === seeded.id || (a.role === seeded.role && a.phone === seeded.phone)
+    );
+    if (existingIdx === -1) {
+      list.push(seeded);
+    } else if (seeded.id === 'adm-demo-1') {
+      list[existingIdx] = {
+        ...list[existingIdx],
+        email: seeded.email,
+        passwordHash: seeded.passwordHash,
+      };
+    }
+  }
+  return list.map((a) =>
+    a.id === 'rst-demo-1' ? { ...a, storeName: 'Zestoo Oven Kitchen' } : a
+  );
+}
 
 const DEFAULT_RESTAURANT_SETTINGS = {
   isOnline: true,
@@ -139,6 +240,9 @@ function buildInitialState() {
     orders: [],
     notifications: [],
     accounts: SEEDED_ACCOUNTS,
+    zones: DEFAULT_ZONES,
+    categories: DEFAULT_CATEGORIES,
+    platformSettings: DEFAULT_PLATFORM_SETTINGS,
     restaurantSettings: DEFAULT_RESTAURANT_SETTINGS,
     restaurantWithdrawals: [],
     deliverySettings: DEFAULT_DELIVERY_SETTINGS,
@@ -188,6 +292,9 @@ async function persistStateToMongo(state) {
           key: 'singleton',
           walletBalance: state.walletBalance,
           walletTransactions: state.walletTransactions,
+          zones: state.zones,
+          categories: state.categories,
+          platformSettings: state.platformSettings,
           restaurantSettings: state.restaurantSettings,
           restaurantWithdrawals: state.restaurantWithdrawals,
           deliverySettings: state.deliverySettings,
@@ -244,17 +351,17 @@ export async function initDb() {
         mongoDb.collection('app_state').findOne({ key: 'singleton' }, { projection: { _id: 0 } }),
       ]);
 
-      const seededAccounts = accounts.length > 0 ? accounts : fallback.accounts;
-      // Ensure demo restaurant name is updated to Zestoo Oven Kitchen
-      const normalizedAccounts = seededAccounts.map((a) =>
-        a.id === 'rst-demo-1' ? { ...a, storeName: 'Zestoo Oven Kitchen' } : a
-      );
+      const normalizedAccounts = ensureSeededAccounts(accounts);
 
       const seededRestaurants = restaurants.length > 0 ? restaurants : fallback.restaurants;
       const seededCatalog = sanitizeFoodCatalog(menuItems);
       const seededAddresses = addresses.length > 0 ? addresses : fallback.addresses;
       const seededOrders =
         orders.length > 0 ? orders.map(normalizeOrderFields) : fallback.orders;
+      const mergedPlatformSettings = {
+        ...DEFAULT_PLATFORM_SETTINGS,
+        ...(appStateDoc?.platformSettings || {}),
+      };
 
       memoryState = {
         walletBalance:
@@ -270,9 +377,16 @@ export async function initDb() {
         orders: seededOrders,
         notifications: Array.isArray(notifications) ? notifications : [],
         accounts: normalizedAccounts,
+        zones: Array.isArray(appStateDoc?.zones) && appStateDoc.zones.length > 0 ? appStateDoc.zones : DEFAULT_ZONES,
+        categories:
+          Array.isArray(appStateDoc?.categories) && appStateDoc.categories.length > 0
+            ? appStateDoc.categories
+            : DEFAULT_CATEGORIES,
+        platformSettings: mergedPlatformSettings,
         restaurantSettings: {
           ...DEFAULT_RESTAURANT_SETTINGS,
           ...(appStateDoc?.restaurantSettings || {}),
+          commissionPercent: mergedPlatformSettings.commissionPercent,
         },
         restaurantWithdrawals: Array.isArray(appStateDoc?.restaurantWithdrawals)
           ? appStateDoc.restaurantWithdrawals
@@ -302,6 +416,7 @@ export async function initDb() {
 
   ensureDb();
   memoryState = readDbFromFile();
+  writeLocalSnapshot(memoryState);
 }
 
 function readDbFromFile() {
@@ -321,13 +436,23 @@ function readDbFromFile() {
     addresses: Array.isArray(parsed.addresses) ? parsed.addresses : [],
     orders: Array.isArray(parsed.orders) ? parsed.orders.map(normalizeOrderFields) : [],
     notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-    accounts:
-      Array.isArray(parsed.accounts) && parsed.accounts.length > 0
-        ? parsed.accounts
-        : SEEDED_ACCOUNTS,
+    accounts: ensureSeededAccounts(parsed.accounts),
+    zones: Array.isArray(parsed.zones) && parsed.zones.length > 0 ? parsed.zones : DEFAULT_ZONES,
+    categories:
+      Array.isArray(parsed.categories) && parsed.categories.length > 0
+        ? parsed.categories
+        : DEFAULT_CATEGORIES,
+    platformSettings: {
+      ...DEFAULT_PLATFORM_SETTINGS,
+      ...(parsed.platformSettings || {}),
+    },
     restaurantSettings: {
       ...DEFAULT_RESTAURANT_SETTINGS,
       ...(parsed.restaurantSettings || {}),
+      commissionPercent:
+        parsed.platformSettings?.commissionPercent ??
+        parsed.restaurantSettings?.commissionPercent ??
+        DEFAULT_PLATFORM_SETTINGS.commissionPercent,
     },
     restaurantWithdrawals: Array.isArray(parsed.restaurantWithdrawals)
       ? parsed.restaurantWithdrawals

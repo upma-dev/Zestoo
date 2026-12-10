@@ -1,5 +1,6 @@
 import { API_BASE_URL, ENV_CONFIG } from '../config/env';
 import {
+  AdminDashboardData,
   AiNotification,
   AppRole,
   AuthSession,
@@ -12,6 +13,7 @@ import {
   ParsedVoiceOrder,
   PartnerAction,
   PaymentMethod,
+  PlatformSettings,
   RestaurantFinanceSummary,
   RestaurantSettings,
   RestaurantWithdrawal,
@@ -35,7 +37,7 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
 export async function registerAccountViaApi(payload: {
   role: AppRole;
   name: string;
-  phone: string;
+  phone?: string;
   password: string;
   email?: string;
   storeName?: string;
@@ -61,7 +63,8 @@ export async function registerAccountViaApi(payload: {
 
 export async function loginAccountViaApi(payload: {
   role: AppRole;
-  phone: string;
+  phone?: string;
+  email?: string;
   password: string;
 }): Promise<{ session?: AuthSession; error?: string }> {
   try {
@@ -93,6 +96,22 @@ export async function checkBackendHealth(): Promise<{ ok: boolean; geminiConfigu
 }
 
 // ---------- USER APP APIs ----------
+
+export async function fetchPublicFoodConfigFromApi(): Promise<{
+  settings?: Partial<PlatformSettings>;
+  restaurantOnline?: boolean;
+} | null> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/user/config`);
+    if (!res.ok) return null;
+    return (await res.json()) as {
+      settings?: Partial<PlatformSettings>;
+      restaurantOnline?: boolean;
+    };
+  } catch {
+    return null;
+  }
+}
 
 export async function fetchCatalogFromApi(): Promise<CatalogItem[] | null> {
   try {
@@ -554,6 +573,7 @@ export function subscribeToOrderEvents(handlers: {
   onMenuUpdate?: (items: CatalogItem[]) => void;
   onRestaurantStatus?: (settings: RestaurantSettings) => void;
   onDeliveryStatus?: (settings: DeliverySettings) => void;
+  onAdminUpdate?: (payload: Record<string, unknown>) => void;
 }): () => void {
   if (typeof window === 'undefined' || !('EventSource' in window)) {
     return () => {};
@@ -596,10 +616,448 @@ export function subscribeToOrderEvents(handlers: {
       // Ignore
     }
   });
+  es.addEventListener('admin_update', (ev) => {
+    try {
+      const data = JSON.parse((ev as MessageEvent).data) as Record<string, unknown>;
+      handlers.onAdminUpdate?.(data);
+    } catch {
+      // Ignore
+    }
+  });
 
   return () => {
     es.close();
   };
+}
+
+// ---------- FOOD ADMIN PANEL APIs ----------
+
+export async function fetchAdminDashboardFromApi(
+  range: 'today' | '7d' | 'all' = 'all'
+): Promise<AdminDashboardData | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/dashboard?range=${encodeURIComponent(range)}`
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as AdminDashboardData;
+  } catch {
+    return null;
+  }
+}
+
+export async function updateAdminPlatformSettingsViaApi(
+  patch: Partial<PlatformSettings> & {
+    targetOrders?: number;
+    targetBonus?: number;
+    totalCashLimit?: number;
+    deliveryOnline?: boolean;
+  }
+): Promise<{ settings?: PlatformSettings; dashboard?: AdminDashboardData; error?: string }> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/settings`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    const data = (await res.json()) as {
+      settings?: PlatformSettings;
+      dashboard?: AdminDashboardData;
+      error?: string;
+    };
+    if (!res.ok) return { error: data.error || 'Failed to save platform settings' };
+    return data;
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminOverrideOrderViaApi(
+  orderId: string,
+  payload: {
+    action:
+      | 'accept'
+      | 'ready'
+      | 'pickup'
+      | 'arriving'
+      | 'delivered'
+      | 'cancel'
+      | 'reassign_captain';
+    captainName?: string;
+    captainPhone?: string;
+    captainVehicle?: string;
+    prepTime?: number;
+    reason?: string;
+  }
+): Promise<{ order?: OrderRecord; error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/orders/${encodeURIComponent(orderId)}/override`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = (await res.json()) as { order?: OrderRecord; error?: string };
+    if (!res.ok) return { error: data.error || 'Order override failed' };
+    return data;
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminAddRestaurantViaApi(
+  payload: Record<string, unknown>
+): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/restaurants`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to add restaurant' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminUpdateRestaurantViaApi(
+  id: string,
+  patch: Record<string, unknown>
+): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/restaurants/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      }
+    );
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to update restaurant' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminDeleteRestaurantViaApi(id: string): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/restaurants/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to delete restaurant' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminFetchMenuViaApi(): Promise<CatalogItem[] | null> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/menu`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { items?: CatalogItem[] };
+    return Array.isArray(data.items) ? data.items : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function adminAddMenuItemViaApi(payload: {
+  name: string;
+  price: number;
+  originalPrice?: number;
+  category: 'food' | 'grocery';
+  storeName: string;
+  cuisineTag: string;
+  offerTag?: string;
+  description: string;
+  veg: boolean;
+  bestseller?: boolean;
+  eta?: string;
+  image?: string;
+}): Promise<{ items?: CatalogItem[]; error?: string }> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/menu`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as { items?: CatalogItem[]; error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to add menu item' };
+    return { items: data.items };
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminUpdateMenuItemViaApi(
+  id: string,
+  patch: Partial<
+    Pick<
+      CatalogItem,
+      | 'isAvailable'
+      | 'bestseller'
+      | 'veg'
+      | 'price'
+      | 'originalPrice'
+      | 'name'
+      | 'storeName'
+      | 'category'
+      | 'cuisineTag'
+      | 'offerTag'
+      | 'description'
+      | 'eta'
+      | 'unit'
+      | 'image'
+    >
+  >
+): Promise<{ items?: CatalogItem[]; error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/menu/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      }
+    );
+    const data = (await res.json()) as { items?: CatalogItem[]; error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to update menu item' };
+    return { items: data.items };
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminDeleteMenuItemViaApi(
+  id: string
+): Promise<{ items?: CatalogItem[]; error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/menu/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    const data = (await res.json()) as { items?: CatalogItem[]; error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to delete item' };
+    return { items: data.items };
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminUpdateWithdrawalViaApi(
+  id: string,
+  status: 'approved' | 'rejected' | 'pending'
+): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/withdrawals/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      }
+    );
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to update withdrawal' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminAdjustWalletViaApi(
+  amount: number,
+  note: string
+): Promise<{ balance?: number; error?: string }> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/wallet/adjust`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, note }),
+    });
+    const data = (await res.json()) as { balance?: number; error?: string };
+    if (!res.ok) return { error: data.error || 'Wallet adjustment failed' };
+    return { balance: data.balance };
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminAwardDeliveryBonusViaApi(
+  amount: number,
+  title: string
+): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/delivery/bonus`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, title }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Bonus failed' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminSettleDeliveryCodViaApi(
+  amount?: number
+): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/delivery/settle-cod`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(amount !== undefined ? { amount } : {}),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'COD settlement failed' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminAddCaptainViaApi(payload: {
+  name: string;
+  phone: string;
+  vehicleType?: string;
+  vehicleNumber?: string;
+  city?: string;
+}): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/captains`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to add delivery partner' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminAddZoneViaApi(payload: {
+  name: string;
+  city?: string;
+  country?: string;
+  unit?: string;
+  radiusKm?: number;
+  extraFee?: number;
+  coordinates?: { latitude: number; longitude: number }[];
+}): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/zones`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to create zone' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminUpdateZoneViaApi(
+  id: string,
+  patch: Record<string, unknown>
+): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/zones/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      }
+    );
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to update zone' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminDeleteZoneViaApi(id: string): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/zones/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to delete zone' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminAddCategoryViaApi(payload: {
+  name: string;
+  slug: 'food' | 'grocery';
+  foodTypeScope?: 'Both' | 'Veg' | 'Non-Veg';
+}): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/food/admin/categories`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to add category' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminUpdateCategoryViaApi(
+  id: string,
+  patch: Record<string, unknown>
+): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/categories/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      }
+    );
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to update category' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
+}
+
+export async function adminDeleteCategoryViaApi(id: string): Promise<{ error?: string }> {
+  try {
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/food/admin/categories/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    );
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) return { error: data.error || 'Failed to delete category' };
+    return {};
+  } catch {
+    return { error: 'Backend unreachable' };
+  }
 }
 
 export async function parseVoiceOrderViaApi(

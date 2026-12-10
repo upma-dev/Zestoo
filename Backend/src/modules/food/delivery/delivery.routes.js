@@ -36,7 +36,9 @@ export async function handleDeliveryAction(req, res) {
     eventType = 'delivered';
 
     // Credit captain earning & update COD cash in hand
-    const riderEarning = Math.max(35, Math.round((order.total || 200) * 0.12));
+    const riderPercent = Number(db.platformSettings?.riderPayPercent ?? 12);
+    const riderMin = Number(db.platformSettings?.riderMinPay ?? 35);
+    const riderEarning = Math.max(riderMin, Math.round((order.total || 200) * (riderPercent / 100)));
     db.deliverySettings.pocketBalance += riderEarning;
     const isCod = (order.paymentMethod || '').toLowerCase().includes('cash');
     if (isCod) {
@@ -100,9 +102,11 @@ export function updateDeliveryStatus(req, res) {
 
 export function getDeliveryWallet(_req, res) {
   const db = readDb();
+  const riderPercent = Number(db.platformSettings?.riderPayPercent ?? 12);
+  const riderMin = Number(db.platformSettings?.riderMinPay ?? 35);
   const completedOrders = db.orders.filter((o) => o.stage === ORDER_STAGES.DELIVERED);
   const weeklyEarnings = completedOrders.reduce(
-    (sum, o) => sum + Math.max(35, Math.round((o.total || 200) * 0.12)),
+    (sum, o) => sum + Math.max(riderMin, Math.round((o.total || 200) * (riderPercent / 100))),
     0
   );
   const availableCashLimit = Math.max(

@@ -12,6 +12,7 @@ import {
   Mic,
   Monitor,
   Search,
+  ShieldCheck,
   ShoppingBag,
   ShoppingBasket,
   Smartphone,
@@ -64,6 +65,7 @@ import {
   fetchCatalogFromApi,
   fetchNotificationsFromApi,
   fetchOrdersFromApi,
+  fetchPublicFoodConfigFromApi,
   fetchWalletFromApi,
   markNotificationsReadViaApi,
   sendPartnerOrderAction,
@@ -82,6 +84,10 @@ import { WalletAddressesPage } from '../modules/Food/pages/user/WalletAddressesP
 import { NotificationsPage } from '../modules/Food/pages/user/NotificationsPage';
 import { ItemDetailPage } from '../modules/Food/pages/user/ItemDetailPage';
 import { RestaurantPartnerView } from '../modules/Food/pages/restaurant/RestaurantPartnerView';
+import {
+  AdminSubRoute,
+  FoodAdminView,
+} from '../modules/Food/pages/admin/FoodAdminView';
 import { DeliveryCaptainView } from '../modules/DeliveryV2/pages/DeliveryCaptainView';
 import { AuthScreen } from '../modules/auth/AuthScreen';
 import { playOrderChime, speakAnnouncement } from '../services/speechAndSound';
@@ -109,9 +115,32 @@ const CAPTAINS = [
 
 function resolveRoleFromPath(pathname: string): AppRole {
   const p = pathname.toLowerCase();
+  if (p.startsWith('/admin')) return 'admin';
   if (p.startsWith('/restaurant')) return 'restaurant';
   if (p.startsWith('/delivery') || p.startsWith('/captain')) return 'delivery';
   return 'user';
+}
+
+function resolveAdminSubRoute(pathname: string): AdminSubRoute {
+  const p = pathname.toLowerCase();
+  if (p.includes('/delivery-boy-commission')) return 'delivery-boy-commission';
+  if (p.includes('/restaurant-commission')) return 'restaurant-commission';
+  if (p.includes('/pos')) return 'pos';
+  if (p.includes('/food-approval')) return 'food-approval';
+  if (p.includes('/categories')) return 'categories';
+  if (p.includes('/zone-control') || p.includes('/zones')) return 'zones';
+  if (p.includes('/orders')) return 'orders';
+  if (p.includes('/restaurants') || p.includes('/outlets') || p.includes('/stores')) {
+    return 'restaurants';
+  }
+  if (p.includes('/menu') || p.includes('/foods')) return 'menu';
+  if (p.includes('/captains')) return 'captains';
+  if (p.includes('/customers')) return 'customers';
+  if (p.includes('/payouts')) return 'payouts';
+  if (p.includes('/earnings') || p.includes('/finance')) return 'earnings';
+  if (p.includes('/notifications')) return 'notifications';
+  if (p.includes('/settings') || p.includes('/more')) return 'settings';
+  return 'dashboard';
 }
 
 function resolveRestaurantSubRoute(
@@ -149,6 +178,9 @@ export function App() {
   const [deliverySession, setDeliverySession] = useState<AuthSession | null>(() =>
     loadAuthSession('delivery')
   );
+  const [adminSession, setAdminSession] = useState<AuthSession | null>(() =>
+    loadAuthSession('admin')
+  );
   const [isUserAuthModalOpen, setIsUserAuthModalOpen] = useState(false);
 
   const [serviceFilter, setServiceFilter] = useState<ServiceCategory>('all');
@@ -163,6 +195,8 @@ export function App() {
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [addresses, setAddresses] = useState<SavedAddress[]>([]);
   const [backendConnected, setBackendConnected] = useState(false);
+  const [promoTag, setPromoTag] = useState('FLAT 50% OFF • Free Delivery ₹199+');
+  const [heroHeadline, setHeroHeadline] = useState('Fresh food in 20 mins — tap or speak!');
 
   const [cart, setCart] = useState<CartEntry[]>(() => loadCart());
   const [orders, setOrders] = useState<OrderRecord[]>(() => loadOrders());
@@ -237,19 +271,22 @@ export function App() {
       setBackendConnected(health.ok);
       if (!health.ok) return;
 
-      const [apiCatalog, apiOrders, apiWallet, apiNotifications, apiAddresses] =
+      const [apiCatalog, apiOrders, apiWallet, apiNotifications, apiAddresses, apiConfig] =
         await Promise.all([
           fetchCatalogFromApi(),
           fetchOrdersFromApi(),
           fetchWalletFromApi(),
           fetchNotificationsFromApi(),
           fetchAddressesFromApi(),
+          fetchPublicFoodConfigFromApi(),
         ]);
 
       if (!mounted) return;
       if (apiCatalog && apiCatalog.length > 0) setCatalog(apiCatalog);
       if (apiOrders && apiOrders.length > 0) setOrders(apiOrders);
       if (typeof apiWallet === 'number') setWalletBalance(apiWallet);
+      if (apiConfig?.settings?.promoTag) setPromoTag(apiConfig.settings.promoTag);
+      if (apiConfig?.settings?.heroHeadline) setHeroHeadline(apiConfig.settings.heroHeadline);
       if (apiAddresses && apiAddresses.length > 0) {
         setAddresses(apiAddresses);
         setSelectedAddress((prev) => (prev.id ? prev : apiAddresses[0]));
@@ -287,6 +324,12 @@ export function App() {
       },
       onMenuUpdate: (items) => {
         setCatalog(items.filter((i) => i.isAvailable !== false));
+      },
+      onAdminUpdate: () => {
+        void fetchPublicFoodConfigFromApi().then((cfg) => {
+          if (cfg?.settings?.promoTag) setPromoTag(cfg.settings.promoTag);
+          if (cfg?.settings?.heroHeadline) setHeroHeadline(cfg.settings.heroHeadline);
+        });
       },
     });
 
@@ -656,6 +699,60 @@ export function App() {
   }
 
   // =========================================================
+  // PORTAL 4: /admin/* (Eqosy-Structured Food Admin Panel)
+  // =========================================================
+  if (routeRole === 'admin') {
+    if (!adminSession) {
+      return (
+        <AuthScreen
+          role="admin"
+          onAuthenticated={(session) => {
+            saveAuthSession('admin', session);
+            setAdminSession(session);
+          }}
+          onNavigateHome={() => navigate('/')}
+        />
+      );
+    }
+    const subRoute = resolveAdminSubRoute(pathname);
+    return (
+      <>
+        <FoodAdminView
+          account={adminSession.account}
+          orders={orders}
+          notifications={notifications}
+          subRoute={subRoute}
+          onNavigateSubRoute={(tab) => {
+            if (tab === 'dashboard') navigate('/admin/food/dashboard');
+            else if (tab === 'orders') navigate('/admin/food/orders/all');
+            else navigate(`/admin/food/${tab}`);
+          }}
+          onNavigatePortal={(path) => navigate(path)}
+          onOrderSynced={(updated) => {
+            setOrders((prev) => {
+              const exists = prev.some((o) => o.id === updated.id);
+              return exists
+                ? prev.map((o) => (o.id === updated.id ? updated : o))
+                : [updated, ...prev];
+            });
+          }}
+          onCatalogSynced={(items) => setCatalog(items.filter((i) => i.isAvailable !== false))}
+          onLogout={() => {
+            clearAuthSession('admin');
+            setAdminSession(null);
+          }}
+          onToast={showToast}
+        />
+        {toastMessage && (
+          <div className="fixed left-1/2 top-6 z-50 -translate-x-1/2 rounded-full bg-[#1E1B4B] px-4 py-2 text-xs font-bold text-amber-300 shadow-xl">
+            {toastMessage}
+          </div>
+        )}
+      </>
+    );
+  }
+
+  // =========================================================
   // PORTAL 1: USER APP — ALL ROUTES CONNECTED TO BACKEND
   // =========================================================
   const lowerPath = pathname.toLowerCase();
@@ -904,11 +1001,11 @@ export function App() {
                 <div className="min-w-0 flex-1 space-y-2 sm:space-y-3">
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-slate-950 shadow-xs sm:text-xs">
                     <Flame className="h-3 w-3 text-[#E11D48]" />
-                    FLAT 50% OFF • Free Delivery ₹199+
+                    {promoTag}
                   </span>
 
                   <h1 className="font-display text-xl font-black leading-tight sm:text-4xl">
-                    Fresh food in <span className="text-amber-300">20 mins</span> — tap or speak!
+                    {heroHeadline}
                   </h1>
 
                   <p className="hidden text-sm text-rose-100/90 sm:block sm:max-w-lg">
@@ -1434,6 +1531,14 @@ export function App() {
                     >
                       <Bike className="h-3.5 w-3.5" />
                       Delivery Boy (/delivery)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/admin')}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#1E1B4B]/20 bg-[#1E1B4B] px-3.5 py-2 font-bold text-amber-300 shadow-xs hover:bg-slate-900"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      Food Admin (/admin)
                     </button>
                   </div>
                 </div>

@@ -3,7 +3,9 @@ import {
   ArrowLeft,
   Bike,
   Lock,
+  Mail,
   Phone,
+  ShieldCheck,
   Sparkles,
   Store,
   User,
@@ -27,6 +29,8 @@ const ROLE_META: Record<
     subtitle: string;
     badge: string;
     demoPhone: string;
+    demoEmail?: string;
+    demoPassword: string;
     demoLabel: string;
     accentClass: string;
     icon: React.ReactNode;
@@ -37,6 +41,7 @@ const ROLE_META: Record<
     subtitle: 'Login or register to save orders, wallet & faster voice checkout.',
     badge: 'User Account (/auth)',
     demoPhone: '9876543210',
+    demoPassword: '123456',
     demoLabel: 'Quick Demo User (Ananya)',
     accentClass: 'bg-[#E11D48] text-white hover:bg-rose-700',
     icon: <User className="h-6 w-6" />,
@@ -46,6 +51,7 @@ const ROLE_META: Record<
     subtitle: 'Manage incoming orders, menu inventory, payouts & kitchen alerts.',
     badge: 'Restaurant Portal (/restaurant)',
     demoPhone: '9811122233',
+    demoPassword: '123456',
     demoLabel: 'Demo Store (Zestoo Oven Kitchen)',
     accentClass: 'bg-[#4F46E5] text-white hover:bg-indigo-700',
     icon: <Store className="h-6 w-6" />,
@@ -55,9 +61,21 @@ const ROLE_META: Record<
     subtitle: 'Pick up ready orders, manage pocket earnings & send arrival alerts.',
     badge: 'Delivery Boy App (/delivery)',
     demoPhone: '9811033210',
+    demoPassword: '123456',
     demoLabel: 'Demo Captain (Aarav Sharma)',
     accentClass: 'bg-[#0D9488] text-white hover:bg-teal-700',
     icon: <Bike className="h-6 w-6" />,
+  },
+  admin: {
+    title: 'Eqosy Food Admin • Command HQ',
+    subtitle: 'Login with Admin Gmail & Password for live GMV, commissions & fleet control.',
+    badge: 'Food Admin Panel (/admin)',
+    demoPhone: '9800000000',
+    demoEmail: 'admin@gmail.com',
+    demoPassword: 'admin123',
+    demoLabel: 'Demo Admin (admin@gmail.com)',
+    accentClass: 'bg-[#1E1B4B] text-amber-300 hover:bg-slate-900',
+    icon: <ShieldCheck className="h-6 w-6" />,
   },
 };
 
@@ -91,11 +109,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     try {
       const res =
         mode === 'login'
-          ? await loginAccountViaApi({ role, phone, password })
+          ? await loginAccountViaApi({
+              role,
+              email: role === 'admin' ? email : undefined,
+              phone: role === 'admin' ? undefined : phone,
+              password,
+            })
           : await registerAccountViaApi({
               role,
               name,
-              phone,
+              phone: role === 'admin' ? phone || undefined : phone,
               password,
               email,
               storeName,
@@ -122,8 +145,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     try {
       const res = await loginAccountViaApi({
         role,
+        email: meta.demoEmail,
         phone: meta.demoPhone,
-        password: '123456',
+        password: meta.demoPassword,
       });
       if (res.session) {
         onAuthenticated(res.session);
@@ -300,33 +324,41 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </>
           )}
 
-          {mode === 'register' && role === 'user' && (
+          {(role === 'admin' || (mode === 'register' && role === 'user')) && (
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">Email (Optional)</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#E11D48]"
-              />
+              <label className="mb-1 block text-xs font-bold text-slate-700">
+                {role === 'admin' ? 'Admin Gmail / Email' : 'Email (Optional)'}
+              </label>
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 focus-within:border-[#4F46E5]">
+                <Mail className="h-4 w-4 text-slate-400" />
+                <input
+                  type="email"
+                  required={role === 'admin'}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder={role === 'admin' ? 'admin@gmail.com' : 'you@example.com'}
+                  className="w-full text-sm outline-none"
+                />
+              </div>
             </div>
           )}
 
-          <div>
-            <label className="mb-1 block text-xs font-bold text-slate-700">Phone Number</label>
-            <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 focus-within:border-[#E11D48]">
-              <Phone className="h-4 w-4 text-slate-400" />
-              <input
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="10-digit mobile number"
-                className="w-full text-sm outline-none"
-              />
+          {role !== 'admin' && (
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-700">Phone Number</label>
+              <div className="flex items-center gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 focus-within:border-[#E11D48]">
+                <Phone className="h-4 w-4 text-slate-400" />
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="10-digit mobile number"
+                  className="w-full text-sm outline-none"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-700">Password</label>
@@ -362,7 +394,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </button>
         </form>
 
-        <div className="mt-4 border-t border-slate-100 pt-4">
+        <div className="mt-4 space-y-2 border-t border-slate-100 pt-4">
+          {role === 'admin' && (
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-center text-[11px] font-semibold text-slate-700">
+              DB Admin Gmail: <strong className="text-[#1E1B4B]">admin@gmail.com</strong> •
+              Password: <strong className="text-[#1E1B4B]">admin123</strong>
+            </div>
+          )}
           <button
             type="button"
             disabled={loading}

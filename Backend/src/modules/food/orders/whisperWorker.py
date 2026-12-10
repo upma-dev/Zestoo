@@ -7,6 +7,8 @@ import av
 import numpy as np
 from faster_whisper import WhisperModel
 
+import utils.transport
+import utils.session
 # Load Whisper base (int8 CPU) once and keep warm for sub-second food & Hinglish STT
 model = WhisperModel("base", device="cpu", compute_type="int8", cpu_threads=4)
 sys.stdout.write(json.dumps({"ready": True}) + "\n")

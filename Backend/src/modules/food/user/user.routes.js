@@ -130,7 +130,18 @@ export function markSingleNotificationRead(req, res) {
   res.json({ ok: true, notifications: db.notifications });
 }
 
+export function getPublicFoodConfig(_req, res) {
+  const db = readDb();
+  res.json({
+    settings: db.platformSettings || {},
+    restaurantOnline: db.restaurantSettings?.isOnline !== false,
+    categories: db.categories || [],
+    zones: db.zones || [],
+  });
+}
+
 export const userRouter = Router();
+userRouter.get('/config', getPublicFoodConfig);
 userRouter.get('/catalog', getCatalog);
 userRouter.get('/catalog/:id', getCatalogItem);
 userRouter.get('/addresses', getAddresses);

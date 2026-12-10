@@ -59,7 +59,9 @@ export async function createOrder(req, res) {
   }
 
   const subtotal = verifiedItems.reduce((sum, e) => sum + e.item.price * e.quantity, 0);
-  const deliveryFee = subtotal >= ENV.FREE_DELIVERY_MIN_AMOUNT ? 0 : ENV.DELIVERY_FEE;
+  const freeMin = Number(db.platformSettings?.freeDeliveryMinAmount ?? ENV.FREE_DELIVERY_MIN_AMOUNT);
+  const baseDeliveryFee = Number(db.platformSettings?.deliveryFee ?? ENV.DELIVERY_FEE);
+  const deliveryFee = subtotal >= freeMin ? 0 : baseDeliveryFee;
   const total = subtotal + deliveryFee;
   const captain = CAPTAINS[Math.floor(Math.random() * CAPTAINS.length)];
 

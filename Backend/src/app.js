@@ -2,6 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import { ENV } from './config/env.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { adminRouter } from './modules/food/admin/admin.routes.js';
 import { deliveryRouter } from './modules/food/delivery/delivery.routes.js';
 import {
   parseVoiceCommand,
@@ -45,6 +46,7 @@ export function createApp() {
 
   // Eqosy modular API routes
   app.use('/api/auth', authRouter);
+  app.use('/api/food/admin', adminRouter);
   app.use('/api/food/orders', ordersRouter);
   app.use('/api/food/restaurant', restaurantRouter);
   app.use('/api/food/delivery', deliveryRouter);

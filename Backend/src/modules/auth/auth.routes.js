@@ -31,27 +31,44 @@ authRouter.post('/register', (req, res) => {
     city,
   } = req.body || {};
 
-  if (!['user', 'restaurant', 'delivery'].includes(role)) {
+  if (!['user', 'restaurant', 'delivery', 'admin'].includes(role)) {
     return res.status(400).json({ error: 'Invalid role' });
   }
-  if (!name || !phone || !password) {
-    return res.status(400).json({ error: 'Name, phone, and password are required' });
+  const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+  const cleanPhone = phone ? String(phone).replace(/\s+/g, '') : '';
+
+  if (!name || !password || (role === 'admin' ? !cleanEmail && !cleanPhone : !cleanPhone)) {
+    return res.status(400).json({
+      error:
+        role === 'admin'
+          ? 'Name, Gmail/email, and password are required'
+          : 'Name, phone, and password are required',
+    });
   }
 
-  const cleanPhone = String(phone).replace(/\s+/g, '');
   const db = readDb();
 
-  const exists = db.accounts.find((a) => a.role === role && a.phone === cleanPhone);
+  const exists = db.accounts.find(
+    (a) =>
+      a.role === role &&
+      ((cleanPhone && a.phone === cleanPhone) ||
+        (cleanEmail && (a.email || '').toLowerCase() === cleanEmail))
+  );
   if (exists) {
-    return res.status(409).json({ error: 'Account already exists for this phone number. Please login.' });
+    return res.status(409).json({
+      error:
+        role === 'admin'
+          ? 'Admin account already exists for this Gmail. Please login.'
+          : 'Account already exists for this phone number. Please login.',
+    });
   }
 
   const newAccount = {
     id: `${role.slice(0, 3)}-${Date.now()}`,
     role,
     name: String(name).trim(),
-    phone: cleanPhone,
-    email: email ? String(email).trim() : undefined,
+    phone: cleanPhone || `98${String(Date.now()).slice(-8)}`,
+    email: cleanEmail || undefined,
     storeName: storeName ? String(storeName).trim() : undefined,
     cuisine: cuisine ? String(cuisine).trim() : undefined,
     address: address ? String(address).trim() : undefined,
@@ -72,15 +89,26 @@ authRouter.post('/register', (req, res) => {
 });
 
 authRouter.post('/login', (req, res) => {
-  const { role = 'user', phone, password } = req.body || {};
-  if (!phone || !password) {
-    return res.status(400).json({ error: 'Phone and password are required' });
+  const { role = 'user', phone, email, password } = req.body || {};
+  const identifier = String(email || phone || '').trim();
+  if (!identifier || !password) {
+    return res.status(400).json({
+      error:
+        role === 'admin'
+          ? 'Gmail/email and password are required'
+          : 'Phone and password are required',
+    });
   }
 
-  const cleanPhone = String(phone).replace(/\s+/g, '');
+  const cleanEmail = identifier.toLowerCase();
+  const cleanPhone = identifier.replace(/\s+/g, '');
   const db = readDb();
 
-  const account = db.accounts.find((a) => a.role === role && a.phone === cleanPhone);
+  const account = db.accounts.find(
+    (a) =>
+      a.role === role &&
+      (a.phone === cleanPhone || (a.email || '').toLowerCase() === cleanEmail)
+  );
   if (!account) {
     return res.status(404).json({ error: 'Account not found. Please register first.' });
   }

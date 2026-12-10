@@ -4,8 +4,6 @@ Backend/node_modules/
 Frontend/node_modules/
 
 # Environment variables & secrets (keep .env.example)
-.env
-.env.local
 .env.*.local
 Backend/.env
 Frontend/.env
@@ -36,5 +34,5 @@ pnpm-debug.log*
 # OS & Editor files
 .DS_Store
 Thumbs.db
-.vscode/
 .idea/
+config.bat
